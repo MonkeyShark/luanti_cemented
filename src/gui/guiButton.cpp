@@ -760,6 +760,11 @@ void GUIButton::setFromStyle(const StyleSpec& style)
 	for (IGUIElement *child : getChildren()) {
 		child->setRelativePosition(childBounds);
 	}
+
+	// Cemented: left/right aligned labels, for the text-only main menu
+	const std::string halign = style.get(StyleSpec::HALIGN, "center");
+	StaticText->setTextAlignment(halign == "left" ? EGUIA_UPPERLEFT :
+			halign == "right" ? EGUIA_LOWERRIGHT : EGUIA_CENTER, EGUIA_CENTER);
 }
 
 //! Set the styles used for each state

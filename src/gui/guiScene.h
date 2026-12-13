@@ -59,6 +59,7 @@ private:
 	scene::AnimatedMeshSceneNode *m_mesh = nullptr;
 
 	video::E_MATERIAL_TYPE m_material_type = video::EMT_INVALID;
+	IShaderSource *m_shdsrc = nullptr;
 
 	f32 m_cam_distance = 50.f;
 

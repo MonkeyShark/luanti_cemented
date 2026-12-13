@@ -1,6 +1,13 @@
 add_subdirectory(content)
 
 set(BUILTIN_MAINMENU_SRCS
+	mainmenu/cemented/init.lua
+	mainmenu/cemented/screen_credits.lua
+	mainmenu/cemented/screen_mods.lua
+	mainmenu/cemented/screen_multiplayer.lua
+	mainmenu/cemented/screen_play.lua
+	mainmenu/cemented/theme.lua
+	mainmenu/cemented/worlds.lua
 	mainmenu/async_event.lua
 	mainmenu/common.lua
 	mainmenu/credits.json

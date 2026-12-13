@@ -47,6 +47,8 @@ local tabs = {
 	play_online = dofile(menupath .. DIR_DELIM .. "tab_online.lua")
 }
 
+dofile(menupath .. DIR_DELIM .. "cemented" .. DIR_DELIM .. "init.lua")
+
 local function main_event_handler(tabview, event)
 	if event == "MenuQuit" then
 		local show_dialog = core.settings:get_bool("enable_esc_dialog")
@@ -105,6 +107,9 @@ local function init_globals()
 
 	mm_game_theme.init()
 	mm_game_theme.set_engine() -- This is just a fallback.
+
+	-- Cemented: the standalone menu replaces everything below
+	do return cemented_menu.start() end
 
 	-- Create main tabview
 	local tv_main = tabview_create("maintab", {x = MAIN_TAB_W, y = MAIN_TAB_H}, {x = 0, y = 0})

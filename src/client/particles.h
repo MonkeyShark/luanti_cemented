@@ -94,6 +94,9 @@ public:
 	ParticleBuffer *getBuffer() const { return m_buffer; }
 	bool attachToBuffer(ParticleBuffer *buffer);
 
+	/// Cemented: horizontal velocity decay (1/s) while resting on the ground
+	void setGroundFriction(float friction) { m_ground_friction = friction; }
+
 private:
 	video::SColor updateLight(ClientEnvironment *env);
 	void updateVertices(ClientEnvironment *env, video::SColor color);
@@ -118,6 +121,7 @@ private:
 
 	float m_animation_time = 0.0f;
 	int m_animation_frame = 0;
+	float m_ground_friction = 0.0f;
 
 	ParticleSpawner *m_parent = nullptr;
 	// Used if not spawned from a particlespawner
@@ -224,7 +228,7 @@ public:
 		const MapNode &n);
 
 	void addNodeParticle(LocalPlayer *player, v3s16 pos,
-		const MapNode &n);
+		const MapNode &n, v3f face_normal = v3f(0, 0, 0));
 
 	void reserveParticleSpace(size_t max_estimate);
 
@@ -250,6 +254,10 @@ protected:
 	bool addParticle(std::unique_ptr<Particle> toadd);
 
 private:
+	/// Cemented: spawns one Minecraft-style piece of a node
+	void addTerrainParticle(LocalPlayer *player, const MapNode &n, v3f pos,
+		v3f dir, float vel_scale, float size_scale);
+
 	void addParticleSpawner(u64 id, std::unique_ptr<ParticleSpawner> toadd);
 	void deleteParticleSpawner(u64 id);
 
@@ -271,6 +279,7 @@ private:
 	ClientEnvironment *m_env;
 
 	IntervalLimiter m_buffer_gc;
+	u64 m_last_crack_particle_ms = 0;
 
 	std::mutex m_particle_list_lock;
 	std::mutex m_spawner_list_lock;

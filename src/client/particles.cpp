@@ -10,6 +10,7 @@
 #include "client/content_cao.h"
 #include "client/clientevent.h"
 #include "client/renderingengine.h"
+#include "porting.h"
 #include "client/texturesource.h"
 #include "util/numeric.h"
 #include "light.h"
@@ -142,6 +143,11 @@ void Particle::step(float dtime, ClientEnvironment *env)
 			}
 		} else {
 			m_velocity = p_velocity / BS;
+		}
+		if (m_ground_friction > 0 && r.touching_ground) {
+			const float keep = std::exp(-m_ground_friction * dtime);
+			m_velocity.X *= keep;
+			m_velocity.Z *= keep;
 		}
 		m_pos = p_pos / BS;
 	} else {
@@ -899,11 +905,12 @@ bool ParticleManager::getNodeParticleParams(Client *client, const MapNode &n,
 
 	float size = (myrand_range(0,8)) / 64.0f;
 	p.size = BS * size;
-	if (tile.scale)
-		size /= tile.scale;
-	texsize = v2f(size * 2.0f, size * 2.0f);
-	texpos.X = (myrand_range(0,64)) / 64.0f - texsize.X;
-	texpos.Y = (myrand_range(0,64)) / 64.0f - texsize.Y;
+	// Cemented: always a quarter of the texture, so that it reads as a chunk
+	// of the node instead of a stretched or barely visible speck.
+	const float tex_span = 1.0f / (tile.scale ? tile.scale : 1);
+	texsize = v2f(0.25f * tex_span, 0.25f * tex_span);
+	texpos.X = myrand_range(0.0f, 0.75f) * tex_span;
+	texpos.Y = myrand_range(0.0f, 0.75f) * tex_span;
 
 	if (tile.has_color)
 		*color = tile.color;
@@ -918,15 +925,49 @@ bool ParticleManager::getNodeParticleParams(Client *client, const MapNode &n,
 
 void ParticleManager::addDiggingParticles(LocalPlayer *player, v3s16 pos, const MapNode &n)
 {
-	for (u16 j = 0; j < 16; j++) {
-		addNodeParticle(player, pos, n);
+	// Cemented: the node falls apart. A 4x4x4 grid fills its whole volume and
+	// each piece flies away from the center.
+	for (int x = 0; x < 4; x++)
+	for (int y = 0; y < 4; y++)
+	for (int z = 0; z < 4; z++) {
+		const v3f offset = (v3f(x, y, z) + 0.5f) / 4.0f - 0.5f;
+		addTerrainParticle(player, n, v3f::from(pos) + offset, offset, 1.0f, 1.0f);
 	}
 }
 
 // During the digging of a node particles are spawned individually by this
 // function, called from Game::handleDigging() in game.cpp.
 
-void ParticleManager::addNodeParticle(LocalPlayer *player, v3s16 pos, const MapNode &n)
+void ParticleManager::addNodeParticle(LocalPlayer *player, v3s16 pos,
+		const MapNode &n, v3f face_normal)
+{
+	// Cemented: this is called every frame while digging. Keep the rate
+	// independent of the frame rate.
+	constexpr u64 CRACK_INTERVAL_MS = 50;
+	const u64 now = porting::getTimeMs();
+	if (now - m_last_crack_particle_ms < CRACK_INTERVAL_MS)
+		return;
+	m_last_crack_particle_ms = now;
+
+	// Small and slow pieces chipping off the surface being hit
+	constexpr float MARGIN = 0.1f;
+	v3f offset(
+		myrand_range(-0.5f + MARGIN, 0.5f - MARGIN),
+		myrand_range(-0.5f + MARGIN, 0.5f - MARGIN),
+		myrand_range(-0.5f + MARGIN, 0.5f - MARGIN)
+	);
+	if (face_normal.X != 0)
+		offset.X = (face_normal.X > 0 ? 1 : -1) * (0.5f + MARGIN);
+	else if (face_normal.Y != 0)
+		offset.Y = (face_normal.Y > 0 ? 1 : -1) * (0.5f + MARGIN);
+	else if (face_normal.Z != 0)
+		offset.Z = (face_normal.Z > 0 ? 1 : -1) * (0.5f + MARGIN);
+
+	addTerrainParticle(player, n, v3f::from(pos) + offset, v3f(0, 0, 0), 0.2f, 0.6f);
+}
+
+void ParticleManager::addTerrainParticle(LocalPlayer *player, const MapNode &n,
+		v3f pos, v3f dir, float vel_scale, float size_scale)
 {
 	ParticleParameters p;
 	video::ITexture *ref = nullptr;
@@ -936,31 +977,46 @@ void ParticleManager::addNodeParticle(LocalPlayer *player, v3s16 pos, const MapN
 	if (!getNodeParticleParams(m_env->getGameDef(), n, p, &ref, texpos, texsize, &color))
 		return;
 
-	p.expirationtime = myrand_range(0, 100) / 100.0f;
+	// Pieces are noticeably darker than the node they come from
+	constexpr float BRIGHTNESS = 0.6f;
+	color.setRed(color.getRed() * BRIGHTNESS);
+	color.setGreen(color.getGreen() * BRIGHTNESS);
+	color.setBlue(color.getBlue() * BRIGHTNESS);
 
-	// Physics
-	p.vel = v3f(
-		myrand_range(-1.5f,1.5f),
-		myrand_range(0.f,3.f),
-		myrand_range(-1.5f,1.5f)
+	p.size = BS * myrand_range(0.1f, 0.2f) * size_scale;
+
+	// Most pieces disappear quickly, a few linger for up to 2 seconds
+	p.expirationtime = 0.2f / myrand_range(0.1f, 1.0f);
+
+	// Random direction, biased by dir, plus a hop upwards
+	v3f vel = dir + v3f(
+		myrand_range(-0.4f, 0.4f),
+		myrand_range(-0.4f, 0.4f),
+		myrand_range(-0.4f, 0.4f)
 	);
+	const float speed = myrand_range(1.2f, 3.6f);
+	vel = vel.getLength() > 0.001f ? vel.normalize() * speed : v3f(0, 0, 0);
+	p.vel = v3f(vel.X * vel_scale, vel.Y * vel_scale + 2.0f * vel_scale, vel.Z * vel_scale);
+
+	// Heavier than the player so they arc and settle fast
+	constexpr float GRAVITY_FACTOR = 1.6f;
 	p.acc = v3f(
 		0.0f,
-		-player->movement_gravity * player->physics_override.gravity / BS,
+		-player->movement_gravity * player->physics_override.gravity / BS * GRAVITY_FACTOR,
 		0.0f
 	);
-	p.pos = v3f(
-		(f32)pos.X + myrand_range(0.f, .5f) - .25f,
-		(f32)pos.Y + myrand_range(0.f, .5f) - .25f,
-		(f32)pos.Z + myrand_range(0.f, .5f) - .25f
-	);
+	p.drag = v3f(0.4f, 0.4f, 0.4f);
+	p.collisiondetection = true;
+	p.pos = pos;
 
-	addParticle(std::make_unique<Particle>(
+	auto particle = std::make_unique<Particle>(
 		p,
 		ClientParticleTexRef(ref),
 		texpos,
 		texsize,
-		color));
+		color);
+	particle->setGroundFriction(7.0f);
+	addParticle(std::move(particle));
 }
 
 void ParticleManager::reserveParticleSpace(size_t max_estimate)

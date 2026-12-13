@@ -12,6 +12,7 @@
 #include "client/content_cao.h"
 #include "settings.h"
 #include "wieldmesh.h"
+#include "cemented_hands.h"
 #include "noise.h"         // easeCurve
 #include "mtevent.h"
 #include "nodedef.h"
@@ -60,6 +61,7 @@ Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *re
 	m_wieldnode = new WieldMeshSceneNode(m_wieldmgr, -1);
 	m_wieldnode->setItem(ItemStack(), m_client);
 	m_wieldnode->drop(); // m_wieldmgr grabbed it
+	m_hands = CementedHands::create(client, m_wieldmgr);
 
 	m_nametags.clear();
 
@@ -547,6 +549,18 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	m_wieldnode->setLightColorAndAnimation(m_player_light_color,
 			m_client->getAnimationTime());
 
+	if (m_hands) {
+		CementedHands::State state;
+		state.swing = m_digging_button != -1 ? m_digging_anim : 0.0f;
+		state.swing_button = m_digging_button;
+		state.equip = 1.0f - std::abs(m_wield_change_timer) / 0.125f;
+		state.reload = tool_reload_ratio;
+		state.sway = m_wieldmesh_offset - v2f(WIELDMESH_OFFSET_X, WIELDMESH_OFFSET_Y);
+		state.bob = my_modf(m_view_bobbing_anim);
+		state.light_color = m_player_light_color;
+		m_hands->update(state, player, m_wieldnode);
+	}
+
 	// Set render distance
 	updateViewingRange();
 
@@ -767,4 +781,6 @@ void Camera::updateWieldedTool()
 {
 	m_wieldnode->setItem(m_wield_item_next, m_client);
 	m_wieldnode->setLightColorAndAnimation(m_player_light_color, m_client->getAnimationTime());
+	if (m_hands)
+		m_hands->setHeldItem(m_wield_item_next);
 }

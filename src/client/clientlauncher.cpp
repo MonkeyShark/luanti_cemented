@@ -185,11 +185,7 @@ bool ClientLauncher::run(const GameParams &game_params, const Settings &cmd_args
 	while (m_rendering_engine->run() && !*kill &&
 		!g_gamecallback->shutdown_requested) {
 		// Set the window caption
-		auto driver_name = m_rendering_engine->getVideoDriver()->getName();
-		std::string caption = std::string(PROJECT_NAME_C) +
-			" " + g_version_hash +
-			" [" + gettext("Main Menu") + "]" +
-			" [" + driver_name + "]";
+		std::string caption = PROJECT_NAME_C;
 
 		m_rendering_engine->get_raw_device()->
 			setWindowCaption(utf8_to_wide(caption).c_str());

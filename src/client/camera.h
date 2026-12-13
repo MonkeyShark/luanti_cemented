@@ -12,12 +12,14 @@
 #include <array>
 #include <vector>
 #include <optional>
+#include <memory>
 
 class LocalPlayer;
 struct MapDrawControl;
 class Client;
 class RenderingEngine;
 class WieldMeshSceneNode;
+class CementedHands;
 
 enum CameraMode : int;
 
@@ -195,6 +197,7 @@ private:
 
 	scene::ISceneManager *m_wieldmgr = nullptr;
 	WieldMeshSceneNode *m_wieldnode = nullptr;
+	std::unique_ptr<CementedHands> m_hands;
 
 	// draw control
 	MapDrawControl& m_draw_control;

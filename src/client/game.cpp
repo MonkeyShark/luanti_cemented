@@ -902,14 +902,7 @@ bool Game::createClient(const GameStartData &start_data)
 
 	/* Set window caption
 	 */
-	auto driver_name = driver->getName();
-	std::string str = std::string(PROJECT_NAME_C) +
-			" " + g_version_hash + " [";
-	str += simple_singleplayer_mode ? gettext("Singleplayer")
-			: gettext("Multiplayer");
-	str += "] [";
-	str += driver_name;
-	str += "]";
+	std::string str = PROJECT_NAME_C;
 
 	device->setWindowCaption(utf8_to_wide(str).c_str());
 
@@ -3290,7 +3283,8 @@ void Game::handleDigging(const PointedThing &pointed, const v3s16 &nodepos,
 	} else {
 		runData.dig_time_complete = params.time;
 		if (g_settings->getBool("enable_dig_particles")) {
-			client->getParticleManager()->addNodeParticle(player, nodepos, n);
+			client->getParticleManager()->addNodeParticle(player, nodepos, n,
+					v3f::from(pointed.intersection_normal));
 		}
 	}
 
